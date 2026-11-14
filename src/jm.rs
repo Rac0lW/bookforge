@@ -1,16 +1,16 @@
-use crate::{Result, directory_paths};
+use crate::{Result, source::directory_paths};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
 };
 
-pub struct Source {
+pub struct Request {
     pub id: String,
     photo: bool,
 }
 
-impl Source {
+impl Request {
     pub fn parse(input: &str) -> Option<Self> {
         let (id, photo) = if let Some(url) = input
             .strip_prefix("https://")
@@ -137,12 +137,12 @@ mod tests {
             "jm01449263",
             "https://18comic.vip/album/1449263/?x=1",
         ] {
-            let source = Source::parse(value).unwrap();
+            let source = Request::parse(value).unwrap();
             assert_eq!(source.id, "1449263");
             assert!(!source.photo);
         }
         assert!(
-            Source::parse("https://18comic.vip/photo/1449263#page")
+            Request::parse("https://18comic.vip/photo/1449263#page")
                 .unwrap()
                 .photo
         );
@@ -155,7 +155,7 @@ mod tests {
             "https://18comic.vip/photo/123/456",
             "./123",
         ] {
-            assert!(Source::parse(value).is_none(), "{value}");
+            assert!(Request::parse(value).is_none(), "{value}");
         }
     }
 }

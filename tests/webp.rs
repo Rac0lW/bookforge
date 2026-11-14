@@ -115,8 +115,15 @@ fn webp_conversion_and_rejection() {
     let invalid = input.join("4.webp");
     let untouched = fs::read(&output).unwrap();
     fs::write(&invalid, &riff).unwrap();
-    for extra in [&["--dry-run"][..], &[][..]] {
-        let result = invoke(extra);
+    let rejected = root.join("rejected.epub");
+    let write = Command::new(env!("CARGO_BIN_EXE_bookforge"))
+        .arg("--no-books")
+        .arg(&input)
+        .arg("-o")
+        .arg(&rejected)
+        .output()
+        .unwrap();
+    for result in [invoke(&["--dry-run"]), write] {
         assert!(!result.status.success());
         let error = String::from_utf8_lossy(&result.stderr);
         assert!(
@@ -124,18 +131,6 @@ fn webp_conversion_and_rejection() {
             "{error}"
         );
     }
-    let rejected = root.join("rejected.epub");
-    assert!(
-        !Command::new(env!("CARGO_BIN_EXE_bookforge"))
-            .arg("--no-books")
-            .arg(&input)
-            .arg("-o")
-            .arg(&rejected)
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
     assert!(!rejected.exists());
     fs::remove_file(&invalid).unwrap();
     // Detect by content, not just filename, so renaming cannot bypass rejection.

@@ -62,6 +62,7 @@ fn link_download_preview_and_missing_tool() {
     );
     assert!(output.exists());
     fs::remove_file(&tool).unwrap();
+    fs::remove_file(&output).unwrap();
     let missing = invoke(false);
     assert!(!missing.status.success());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("未找到 gallery-dl"));
