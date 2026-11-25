@@ -299,7 +299,7 @@ fn extract(archive: &Path, show_progress: bool) -> Result<(TempDir, Vec<PathBuf>
     Ok((root, paths))
 }
 
-pub fn clipboard_input() -> Result<PathBuf> {
+pub fn clipboard_inputs() -> Result<Vec<PathBuf>> {
     if !cfg!(target_os = "macos") {
         return Err("--paste 仅支持 macOS".into());
     }
@@ -312,16 +312,21 @@ pub fn clipboard_input() -> Result<PathBuf> {
     parse_clipboard(&String::from_utf8(output.stdout).map_err(|_| "剪贴板内容不是 UTF-8 文本")?)
 }
 
-fn parse_clipboard(text: &str) -> Result<PathBuf> {
-    let text = text.trim();
-    if text.is_empty() {
+/// One input per non-empty line, so a pasted list becomes a batch.
+fn parse_clipboard(text: &str) -> Result<Vec<PathBuf>> {
+    let inputs: Vec<PathBuf> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    if inputs.is_empty() {
         return Err("剪贴板为空".into());
     }
-    if text.contains(['\n', '\r']) {
-        return Err("剪贴板包含多行内容，只支持单个目录、ZIP、链接或 JM 序号".into());
+    for input in &inputs {
+        println!("剪贴板输入：{}", input.display());
     }
-    println!("剪贴板输入：{text}");
-    Ok(text.into())
+    Ok(inputs)
 }
 
 #[cfg(test)]
@@ -332,9 +337,12 @@ mod tests {
     fn clipboard_text() {
         assert_eq!(
             parse_clipboard("  https://example.org/a \n").unwrap(),
-            PathBuf::from("https://example.org/a")
+            [PathBuf::from("https://example.org/a")]
         );
         assert!(parse_clipboard(" \n").is_err());
-        assert!(parse_clipboard("a\nb").is_err());
+        assert_eq!(
+            parse_clipboard("a\r\n\n  b.zip \n").unwrap(),
+            [PathBuf::from("a"), PathBuf::from("b.zip")]
+        );
     }
 }

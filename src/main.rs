@@ -6,10 +6,11 @@ use progress::progress_end;
 use sort::sort_pictures;
 use source::Source;
 use std::{
+    collections::HashMap,
     error::Error,
     fs::{self, OpenOptions},
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 mod cli;
@@ -31,27 +32,98 @@ fn japanese_title(title: &str) -> bool {
 }
 
 fn run() -> Result<()> {
-    let args = Args::try_parse().unwrap_or_else(|error| {
+    let mut args = Args::try_parse().unwrap_or_else(|error| {
         cli::hint_shadowed_paths();
         error.exit()
     });
-    if let Some(command) = args.command {
+    if let Some(command) = args.command.take() {
         cli::hint_shadowed_paths();
         return config_command(&config_path()?, command);
     }
-    let input = if args.paste {
-        source::clipboard_input()?
+    let inputs = if args.paste {
+        source::clipboard_inputs()?
     } else {
-        args.directory
-            .clone()
-            .ok_or("请指定图片目录、ZIP 压缩包、链接或 JM 序号")?
+        std::mem::take(&mut args.inputs)
     };
+    if inputs.is_empty() {
+        return Err("请指定图片目录、ZIP 压缩包、链接或 JM 序号".into());
+    }
+    if inputs.len() > 1 && args.output.is_some() {
+        return Err("多个输入时不能使用 -o；每本书按各自书名输出".into());
+    }
     let config = Config::load(&config_path()?)?;
     let books = (args.books || config.books) && !args.no_books;
     if books && !cfg!(target_os = "macos") {
         return Err("--books 仅支持 macOS".into());
     }
-    let source = Source::resolve(&input)?;
+    if let [input] = inputs.as_slice() {
+        return convert(input, &args, &config, books);
+    }
+    preflight(&inputs, &args, &config)?;
+    let mut failed = Vec::new();
+    for (i, input) in inputs.iter().enumerate() {
+        println!("\n[{}/{}] {}", i + 1, inputs.len(), input.display());
+        if let Err(error) = convert(input, &args, &config, books) {
+            eprintln!("错误：{error}");
+            failed.push(format!("{}：{error}", input.display()));
+        }
+    }
+    println!(
+        "\n批量完成：成功 {}，失败 {}",
+        inputs.len() - failed.len(),
+        failed.len()
+    );
+    if failed.is_empty() {
+        return Ok(());
+    }
+    for failure in &failed {
+        eprintln!("  失败 {failure}");
+    }
+    Err(format!("{} 个输入转换失败", failed.len()).into())
+}
+
+/// Before converting anything, reject unreadable inputs, existing outputs and inputs that
+/// would write the same file. JM titles are only known after download; create_new covers them.
+fn preflight(inputs: &[PathBuf], args: &Args, config: &Config) -> Result<()> {
+    let mut problems = Vec::new();
+    let mut outputs: HashMap<PathBuf, &Path> = HashMap::new();
+    for input in inputs {
+        let source = match Source::resolve(input) {
+            Ok(source) => source,
+            Err(error) => {
+                problems.push(error.to_string());
+                continue;
+            }
+        };
+        let Some(title) = source.title() else {
+            continue;
+        };
+        let output = configured_output(&title, args, config)?;
+        if !args.dry_run && output.exists() {
+            problems.push(existing_output(&output));
+        }
+        if let Some(previous) = outputs.insert(output.clone(), input) {
+            problems.push(format!(
+                "{} 与 {} 都会输出到 {}；请改名后分开转换",
+                previous.display(),
+                input.display(),
+                output.display()
+            ));
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "批量检查未通过，未转换任何输入：\n  {}",
+            problems.join("\n  ")
+        )
+        .into())
+    }
+}
+
+fn convert(input: &Path, args: &Args, config: &Config, books: bool) -> Result<()> {
+    let source = Source::resolve(input)?;
     // With -o the file name does not depend on the title, so it can be checked before a JM download too.
     let early_title = source
         .title()
@@ -59,7 +131,7 @@ fn run() -> Result<()> {
     if let Some(title) = &early_title
         && !args.dry_run
     {
-        let output = configured_output(title, &args, &config)?;
+        let output = configured_output(title, args, config)?;
         if output.exists() {
             return Err(existing_output(&output).into());
         }
@@ -69,8 +141,8 @@ fn run() -> Result<()> {
     let title = title.as_str();
     let root = fetched.root.as_path();
     let rtl = args.r2l || (!args.l2r && japanese_title(title));
-    let output = configured_output(title, &args, &config)?;
-    let validated = pictures(fetched.paths, !args.dry_run);
+    let output = configured_output(title, args, config)?;
+    let validated = pictures(fetched.paths, args.verify, !args.dry_run);
     if !args.dry_run {
         progress_end();
     }
@@ -159,7 +231,7 @@ fn run() -> Result<()> {
         if source.is_remote() {
             println!("链接输入无本地原文件可删除；下载的临时文件会自动清理。");
         } else {
-            confirm_delete(&input, &output)?;
+            confirm_delete(input, &output)?;
         }
     }
     Ok(())

@@ -5,10 +5,11 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(version, about = "将图片目录、ZIP 压缩包或链接转换为固定版式 EPUB")]
 pub struct Args {
-    /// 图片目录、ZIP 压缩包、HTTP(S) 图片链接或 JM 序号
-    pub directory: Option<PathBuf>,
-    /// 从 macOS 剪贴板读取输入（目录、ZIP、链接或 JM 序号）
-    #[arg(short, long, conflicts_with = "directory")]
+    /// 图片目录、ZIP 压缩包、HTTP(S) 图片链接或 JM 序号；可一次传入多个，逐本转换
+    #[arg(value_name = "INPUT")]
+    pub inputs: Vec<PathBuf>,
+    /// 从 macOS 剪贴板读取输入（目录、ZIP、链接或 JM 序号）；每行一个，可多行批量
+    #[arg(short, long, conflicts_with = "inputs")]
     pub paste: bool,
     #[command(subcommand)]
     pub command: Option<ConfigCommand>,
@@ -21,6 +22,9 @@ pub struct Args {
     /// 输出成功后询问 y/n，确认后删除原 ZIP 或整个输入目录
     #[arg(short, long)]
     pub delete: bool,
+    /// 完整解码每页像素以检查损坏（较慢）；默认只检查文件头和容器结构
+    #[arg(long)]
+    pub verify: bool,
     /// 生成后在 macOS 中尝试用 Books 打开 EPUB 并导入书库
     #[arg(long, conflicts_with = "no_books")]
     pub books: bool,
@@ -74,6 +78,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn definition() {
+        use clap::CommandFactory;
+        Args::command().debug_assert();
+    }
+
+    #[test]
     fn options() {
         let args = Args::try_parse_from([
             "bookforge",
@@ -95,6 +105,18 @@ mod tests {
         assert!(Args::try_parse_from(["bookforge", "images", "--sort", "guess"]).is_err());
         assert!(Args::try_parse_from(["bookforge", "-p"]).unwrap().paste);
         assert!(Args::try_parse_from(["bookforge", "images", "--paste"]).is_err());
+        let batch = Args::try_parse_from(["bookforge", "a", "b.zip", "--verify"]).unwrap();
+        assert_eq!(batch.inputs, [PathBuf::from("a"), PathBuf::from("b.zip")]);
+        assert!(batch.verify && batch.command.is_none());
+        // After an input, a subcommand name is just another input.
+        let shadowed = Args::try_parse_from(["bookforge", "a", "init"]).unwrap();
+        assert!(shadowed.command.is_none() && shadowed.inputs.len() == 2);
+        assert!(
+            Args::try_parse_from(["bookforge", "init"])
+                .unwrap()
+                .command
+                .is_some()
+        );
         assert!(Args::try_parse_from(["bookforge", "images", "-o"]).is_err());
         assert!(
             Args::try_parse_from(["bookforge", "images", "--no-books"])
