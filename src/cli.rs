@@ -3,10 +3,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(
-    version,
-    about = "将图片目录、ZIP 压缩包或链接转换为 Apple Books 固定版式 EPUB"
-)]
+#[command(version, about = "将图片目录、ZIP 压缩包或链接转换为固定版式 EPUB")]
 pub struct Args {
     /// 图片目录、ZIP 压缩包、HTTP(S) 图片链接或 JM 序号
     pub directory: Option<PathBuf>,

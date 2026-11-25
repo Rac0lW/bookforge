@@ -1,12 +1,13 @@
 use std::{
     fs,
     io::Read,
+    path::Path,
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 #[test]
-fn webp_conversion_and_rejection() {
+fn webp_passthrough_and_rejection() {
     let root = std::env::temp_dir().join(format!(
         "bookforge-webp-{}-{}",
         std::process::id(),
@@ -25,64 +26,67 @@ fn webp_conversion_and_rejection() {
     let webp_bytes = fs::read(&webp).unwrap();
     original.save(input.join("2.png")).unwrap();
     let rgb = image::DynamicImage::ImageRgba8(original.clone()).to_rgb8();
+    let opaque = input.join("3.webp");
+    rgb.save(&opaque).unwrap();
+    let opaque_bytes = fs::read(&opaque).unwrap();
     rgb.save(input.join("10.jpg")).unwrap();
     let output = root.join("webp.epub");
-    let invoke = |extra: &[&str]| {
+    let invoke = |output: &Path, extra: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_bookforge"))
             .arg("--no-books")
             .arg(&input)
             .arg("-o")
-            .arg(&output)
+            .arg(output)
             .args(extra)
             .output()
             .unwrap()
     };
-    let preview = invoke(&["--dry-run"]);
+    let read = |epub: &Path, name: &str| {
+        let mut archive = zip::ZipArchive::new(fs::File::open(epub).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        bytes
+    };
+
+    // Default: every page keeps its input format and bytes, WebP included.
+    let preview = invoke(&output, &["--dry-run"]);
     assert!(
         preview.status.success(),
         "{}",
         String::from_utf8_lossy(&preview.stderr)
     );
-    assert!(String::from_utf8_lossy(&preview.stdout).contains("[封面] [WebP → PNG]"));
+    assert!(!String::from_utf8_lossy(&preview.stdout).contains("WebP →"));
     assert!(!output.exists());
-    let result = invoke(&[]);
+    let result = invoke(&output, &[]);
     assert!(
         result.status.success(),
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert_eq!(fs::read(&webp).unwrap(), webp_bytes);
-    let mut archive = zip::ZipArchive::new(fs::File::open(&output).unwrap()).unwrap();
-    assert!(!archive.file_names().any(|name| name.ends_with(".webp")));
-    let mut converted = Vec::new();
-    archive
-        .by_name("EPUB/images/1.png")
-        .unwrap()
-        .read_to_end(&mut converted)
-        .unwrap();
-    let decoded = image::load_from_memory_with_format(&converted, image::ImageFormat::Png)
-        .unwrap()
-        .to_rgba8();
-    assert_eq!(decoded, original); // dimensions, colors and partial transparency survive
-    for (embedded, source) in [("2.png", "2.png"), ("3.jpg", "10.jpg")] {
-        let mut bytes = Vec::new();
-        archive
-            .by_name(&format!("EPUB/images/{embedded}"))
-            .unwrap()
-            .read_to_end(&mut bytes)
-            .unwrap();
-        assert_eq!(bytes, fs::read(input.join(source)).unwrap());
+    for (embedded, source) in [
+        ("1.webp", "1.WeBp"),
+        ("2.png", "2.png"),
+        ("3.webp", "3.webp"),
+        ("4.jpg", "10.jpg"),
+    ] {
+        assert_eq!(
+            read(&output, &format!("EPUB/images/{embedded}")),
+            fs::read(input.join(source)).unwrap()
+        );
     }
-    let mut opf = String::new();
-    archive
-        .by_name("EPUB/package.opf")
-        .unwrap()
-        .read_to_string(&mut opf)
-        .unwrap();
+    let opf = String::from_utf8(read(&output, "EPUB/package.opf")).unwrap();
     assert!(
-        opf.contains("href=\"images/1.png\" media-type=\"image/png\" properties=\"cover-image\"")
+        opf.contains("href=\"images/1.webp\" media-type=\"image/webp\" properties=\"cover-image\"")
     );
-    drop(archive);
+    assert!(opf.contains("href=\"images/3.webp\" media-type=\"image/webp\""));
+    assert!(opf.contains("href=\"images/4.jpg\" media-type=\"image/jpeg\""));
+
+    assert_eq!(fs::read(&webp).unwrap(), webp_bytes);
+    assert_eq!(fs::read(&opaque).unwrap(), opaque_bytes);
 
     // Two-frame animated WebP assembled from the encoder's static frame data.
     fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -123,7 +127,7 @@ fn webp_conversion_and_rejection() {
         .arg(&rejected)
         .output()
         .unwrap();
-    for result in [invoke(&["--dry-run"]), write] {
+    for result in [invoke(&output, &["--dry-run"]), write] {
         assert!(!result.status.success());
         let error = String::from_utf8_lossy(&result.stderr);
         assert!(
@@ -135,12 +139,12 @@ fn webp_conversion_and_rejection() {
     fs::remove_file(&invalid).unwrap();
     // Detect by content, not just filename, so renaming cannot bypass rejection.
     fs::write(input.join("4.png"), &riff).unwrap();
-    let result = invoke(&["--dry-run"]);
+    let result = invoke(&output, &["--dry-run"]);
     assert!(String::from_utf8_lossy(&result.stderr).contains("不支持动态 WebP"));
     fs::remove_file(input.join("4.png")).unwrap();
     fs::write(&invalid, b"broken WebP").unwrap();
-    assert!(!invoke(&["--dry-run"]).status.success());
-    assert!(!invoke(&[]).status.success());
+    assert!(!invoke(&output, &["--dry-run"]).status.success());
+    assert!(!invoke(&output, &[]).status.success());
     assert_eq!(fs::read(&output).unwrap(), untouched);
     // Keep the successful EPUB for optional EPUBCheck inspection; never import test samples into Books.
     println!("WebP sample: {}", output.display());

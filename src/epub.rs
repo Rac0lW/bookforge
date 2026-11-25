@@ -1,8 +1,4 @@
-use crate::{
-    Result,
-    picture::{Picture, decode_picture},
-    progress::progress,
-};
+use crate::{Result, picture::Picture, progress::progress};
 use std::{
     fs::File,
     io::{self, Write},
@@ -82,13 +78,7 @@ pub fn package(file: &mut File, title: &str, pictures: &[Picture], rtl: bool) ->
             format!("EPUB/{image_name}"),
             SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
         )?;
-        if picture.convert_png {
-            // Decode one page at a time rather than retaining the whole book in memory.
-            let (decoded, _) = decode_picture(&picture.path)?;
-            decoded.write_with_encoder(image::codecs::png::PngEncoder::new(&mut zip))?;
-        } else {
-            io::copy(&mut File::open(&picture.path)?, &mut zip)?;
-        }
+        io::copy(&mut File::open(&picture.path)?, &mut zip)?;
         progress("生成", n, pictures.len());
     }
     add(

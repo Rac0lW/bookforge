@@ -206,7 +206,6 @@ mod tests {
                     media_type: "image/png",
                     width: 1,
                     height: 1,
-                    convert_png: false,
                     timestamp: None,
                 })
                 .collect();

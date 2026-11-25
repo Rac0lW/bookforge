@@ -1,6 +1,6 @@
 # bookforge
 
-Turn an image folder, ZIP archive, or image URL into a fixed-layout EPUB 3 book, built with Apple Books in mind.
+Turn an image folder, ZIP archive, or image URL into a fixed-layout EPUB 3 book. Every page keeps its original image format.
 
 [简体中文](README.zh-CN.md)
 
@@ -61,15 +61,15 @@ CLI help and status messages are currently in Chinese.
 
 ## Features
 
-- **Apple Books first:** EPUB 3 fixed layout, always one portrait page per image. Portrait images retain their dimensions; wide/square images are centered intact on a portrait 2:3 page. The first image is both the cover and the first content page. Defaults to right-to-left when the folder/ZIP title contains Japanese kana; use `--r2l` or `--l2r` to override (kanji-only titles are ambiguous and default to left-to-right).
-- **JPEG, PNG and static WebP:** extensions are case-insensitive. JPEG/PNG bytes are preserved; WebP is converted to PNG, preserving decoded pixels and transparency. Conversion may increase file size. Source files are never modified.
+- **Fixed layout:** EPUB 3 fixed layout, always one portrait page per image. Portrait images retain their dimensions; wide/square images are centered intact on a portrait 2:3 page. The first image is both the cover and the first content page. Defaults to right-to-left when the folder/ZIP title contains Japanese kana; use `--r2l` or `--l2r` to override (kanji-only titles are ambiguous and default to left-to-right).
+- **Output format follows input:** JPEG, PNG and static WebP (case-insensitive extensions) are embedded with their original bytes and media type (`image/jpeg`, `image/png`, `image/webp`); nothing is re-encoded. The format is detected from file content, not the extension. WebP is an EPUB 3.3 core media type; readers without WebP support are not catered for. Source files are never modified.
 - **Explicit failures:** animated WebP and damaged images are rejected rather than silently skipped. Empty image folders also fail.
 - **Clipboard input (macOS):** `-p` / `--paste` reads the clipboard via `pbpaste`, trims surrounding whitespace, prints what it read, and treats it like a normal input. It cannot be combined with an input argument. Empty, multi-line or non-UTF-8 clipboard text is rejected.
 - **Safe output:** existing files are never overwritten; an existing output is reported before any download, extraction or decoding (for JM IDs this early check needs `-o`, since the title is only known after download). Failed writes attempt to remove the incomplete output.
 - **Optional source deletion:** `-d` / `--delete` asks `[y/N]` after successful output. Only `y` (case-insensitive) deletes the original ZIP or the entire input directory and all its contents. Other answers, Enter, or EOF retain the source. Preview and failed output retain it too. If the EPUB is inside the source directory, that directory is retained to protect the book. URL inputs have no local source to delete. The desktop shortcut is now `-D` / `--desktop`.
 - **URL input:** HTTP(S) links are downloaded with `gallery-dl` into a temporary directory, cleaned up after use. On macOS interactive terminals, if missing, asks before running `brew install gallery-dl`; elsewhere or noninteractively, install it yourself. Unsupported sites or links without usable images fail. The default EPUB name uses the last URL path segment; use `-o` for a preferred name. `--dry-run` still downloads images, but does not write an EPUB.
 - **JM input:** `18comic.vip` (including `www`) `/photo/ID` links use the locally installed `jmcomic` to download one chapter; `/album/ID`, bare numeric IDs and `JMID` download the whole album. Existing local paths take precedence. Detection checks Python imports, including the isolated interpreter behind uv/pipx executables. Missing jmcomic only prompts you to download and install it yourself; no installation commands or automatic installation are offered. Set `BOOKFORGE_JM_PYTHON` to your environment's Python if needed; downloading source alone is insufficient unless that Python can import it.
-- **JM ordering and output:** jmcomic decodes static images to PNG; GIF pages are unsupported and stop conversion with an error. Pages are numbered in chapter and page order. The default filename uses the downloaded title with unsafe filename characters removed; `-o` overrides it. Built-in settings use jmcomic's default client without loading `JM_OPTION_PATH` or user plugins. Failed or incomplete downloads stop conversion, and temporary images are cleaned up. `--dry-run` still downloads and validates images without writing an EPUB. JM inputs have no local source to delete with `--delete`. Use `--r2l` / `--l2r` to override reading direction.
+- **JM ordering and output:** jmcomic saves pages as WebP: pages served as WebP keep their original bytes, and pages that must be descrambled are re-encoded as lossless WebP; GIF pages are unsupported and stop conversion with an error. Pages are numbered in chapter and page order. The default filename uses the downloaded title with unsafe filename characters removed; `-o` overrides it. Built-in settings use jmcomic's default client without loading `JM_OPTION_PATH` or user plugins. Failed or incomplete downloads stop conversion, and temporary images are cleaned up. `--dry-run` still downloads and validates images without writing an EPUB. JM inputs have no local source to delete with `--delete`. Use `--r2l` / `--l2r` to override reading direction.
 - **ZIP input:** extracts JPEG, PNG and static WebP images (including nested folders) to a temporary directory; non-image files are ignored. Auto sorting uses natural order of full paths inside ZIP; explicit `--sort time` prefers EXIF then ZIP entry timestamps (or archive mtime if missing). Temporary files are cleaned up; limits are 512 MiB per image and 2 GiB total. `.cbz` files are read as ZIP. Other archive formats are not supported.
 - **Parallel validation:** image decoding uses up to four CPU cores (when available), preserving page order and bounding peak memory. ZIP extraction and EPUB writing remain sequential.
 - **Concise output and progress:** normal runs show the sort choice, page count, cover and result; interactive terminals also show progress bars for extraction, validation and packaging. Progress is hidden when output is redirected.
@@ -118,7 +118,7 @@ The smoke check creates a portrait/landscape/square sample and checks EPUB struc
 cargo test --test webp -- --nocapture
 ```
 
-WebP tests check dimensions, decoded pixels, transparency, mixed-format ordering, cover metadata, source preservation, and rejection of animated or damaged files.
+WebP tests check that every page (WebP cover included) is embedded byte-for-byte with the right media type, mixed-format ordering, source preservation, and rejection of animated or damaged files.
 
 Generated samples have passed [EPUBCheck 5.3.0](https://github.com/w3c/epubcheck/releases) without errors or warnings. EPUBCheck is an optional validation tool, not a build dependency. Download and extract it before running:
 
@@ -126,7 +126,7 @@ Generated samples have passed [EPUBCheck 5.3.0](https://github.com/w3c/epubcheck
 java -jar /path/to/epubcheck.jar target/smoke/apple-books-sample.epub
 ```
 
-The single-page sample was reported to display correctly in Apple Books. Wide/square images on portrait pages, WebP sample rendering and iPhone/iPad zoom still need manual verification. The smoke sample should show a red portrait, green landscape and blue square, with all four black borders visible and the red page as its cover.
+The single-page sample was reported to display correctly in Apple Books. Wide/square images on portrait pages, WebP rendering in specific readers and iPhone/iPad zoom still need manual verification. The smoke sample should show a red portrait, green landscape and blue square, with all four black borders visible and the red page as its cover.
 
 ## References
 

@@ -17,7 +17,6 @@ pub struct Picture {
     pub media_type: &'static str,
     pub width: u32,
     pub height: u32,
-    pub convert_png: bool,
     pub timestamp: Option<(SystemTime, bool)>, // true: EXIF, false: modification time
 }
 
@@ -49,17 +48,17 @@ pub fn is_picture(path: &Path) -> bool {
 }
 
 fn picture(path: PathBuf) -> Result<Picture> {
-    // Validate before creating output; JPEG/PNG retain their original bytes.
+    // Validate before creating output; every page keeps its original format and bytes.
     let (decoded, format) = decode_picture(&path)?;
     let (extension, media_type) = match format {
         image::ImageFormat::Jpeg => ("jpg", "image/jpeg"),
-        image::ImageFormat::Png | image::ImageFormat::WebP => ("png", "image/png"),
+        image::ImageFormat::Png => ("png", "image/png"),
+        image::ImageFormat::WebP => ("webp", "image/webp"),
         _ => return Err(format!("不支持的图片格式：{}", path.display()).into()),
     };
     Ok(Picture {
         width: decoded.width(),
         height: decoded.height(),
-        convert_png: format == image::ImageFormat::WebP,
         path,
         extension,
         media_type,

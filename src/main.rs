@@ -96,15 +96,10 @@ fn run() -> Result<()> {
                 })
                 .unwrap_or_default();
             println!(
-                "{}: {}{}{}{}",
+                "{}: {}{}{}",
                 i + 1,
                 source.describe(&picture.path, root)?,
                 if i == 0 { " [封面]" } else { "" },
-                if picture.convert_png {
-                    " [WebP → PNG]"
-                } else {
-                    ""
-                },
                 timestamp
             );
         }

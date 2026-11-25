@@ -2,7 +2,7 @@
 name = "bookforge"
 version = "0.1.0"
 edition = "2024"
-description = "Turn image folders into Apple Books-friendly fixed-layout EPUBs"
+description = "Turn image folders into fixed-layout EPUBs"
 license = "Apache-2.0"
 repository = "https://github.com/Rac0lW/bookforge"
 readme = "README.md"

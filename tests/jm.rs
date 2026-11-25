@@ -51,13 +51,23 @@ class JmOption:
     def construct(cls, value):
         assert value['download']['image']['decode'] is True
         assert value['download']['threading']['photo'] == 1
+        assert value['download']['image']['suffix'] == '.webp'
         return value
+class JmImageTool:
+    @classmethod
+    def save_image(cls, image, filepath): image.save(filepath)
+class Saved:
+    def save(self, filepath, **options): self.saved = (filepath, options)
 def download(kind, jmid, option):
     assert jmid == '1449263'
     Path(os.environ['JM_TEST_ROOT'], 'kind').write_text(kind)
     base = Path(option['dir_rule']['base_dir'])
     base.mkdir()
     Path(os.environ['JM_TEST_ROOT'], 'temp').write_text(str(base.parent))
+    for name, options in [('page.webp', {'lossless': True}), ('page.png', {})]:
+        image = Saved()
+        JmImageTool.save_image(image, name)
+        assert image.saved == (name, options), image.saved
     album = Album()
     album.photos = [Photo(album, 1, 2), Photo(album, 2, 1)]
     selected = album.photos[:1] if kind == 'photo' else album.photos

@@ -4,12 +4,19 @@ from pathlib import Path
 
 import jmcomic
 
+# Pages that must be re-encoded (descrambled or format-converted) become lossless WebP;
+# pages already served as WebP keep their original bytes.
+_save_image = jmcomic.JmImageTool.save_image.__func__
+jmcomic.JmImageTool.save_image = classmethod(
+    lambda cls, image, filepath: image.save(filepath, lossless=True)
+    if str(filepath).lower().endswith(".webp") else _save_image(cls, image, filepath))
+
 kind, jm_id, destination = sys.argv[1:]
 root = Path(destination)
 option = jmcomic.JmOption.construct({
     "log": False,
     "dir_rule": {"base_dir": str(root / "download"), "rule": "Bd/Pindex"},
-    "download": {"image": {"decode": True, "suffix": ".png"},
+    "download": {"image": {"decode": True, "suffix": ".webp"},
                  "threading": {"photo": 1, "image": 4}},
 })
 detail, downloader = getattr(jmcomic, "download_" + kind)(jm_id, option)
