@@ -1,4 +1,4 @@
-use crate::{Result, source::directory_paths};
+use crate::Result;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -47,13 +47,15 @@ impl Request {
         })
     }
 
-    pub fn download(&self, python: &Path, root: &Path) -> Result<(String, Vec<PathBuf>)> {
+    /// Downloads the pages into `root` and returns the book title.
+    pub fn download(&self, root: &Path) -> Result<String> {
+        let python = python()?;
         eprintln!(
             "使用 jmcomic 下载 {} {}",
             if self.photo { "章节" } else { "整本" },
             self.id
         );
-        let status = Command::new(python)
+        let status = Command::new(&python)
             .arg("-c")
             .arg(include_str!("jm_download.py"))
             .arg(if self.photo { "photo" } else { "album" })
@@ -75,17 +77,16 @@ impl Request {
             })
             .collect();
         let title = name.trim().trim_matches('.');
-        let title = if title.is_empty() {
+        Ok(if title.is_empty() {
             format!("JM{}", self.id)
         } else {
             title.into()
-        };
-        Ok((title, directory_paths(root)?))
+        })
     }
 }
 
 // uv/pipx executables point at an isolated Python; probing only python3 misses them.
-pub fn python() -> Result<PathBuf> {
+fn python() -> Result<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(python) = std::env::var_os("BOOKFORGE_JM_PYTHON") {
         candidates.push(PathBuf::from(python));

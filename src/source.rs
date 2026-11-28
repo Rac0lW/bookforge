@@ -111,9 +111,9 @@ impl Source {
                 Ok(Fetched::temporary(None, temp, paths))
             }
             Self::Jm(jm) => {
-                let python = jm::python()?;
                 let temp = temporary_directory()?;
-                let (title, paths) = jm.download(&python, &temp.0)?;
+                let title = jm.download(&temp.0)?;
+                let paths = directory_paths(&temp.0)?;
                 Ok(Fetched::temporary(Some(title), temp, paths))
             }
         }
@@ -158,7 +158,7 @@ impl Drop for TempDir {
     }
 }
 
-pub fn directory_paths(directory: &Path) -> Result<Vec<PathBuf>> {
+fn directory_paths(directory: &Path) -> Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
