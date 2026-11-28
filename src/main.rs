@@ -24,6 +24,15 @@ mod source;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+/// Drops the characters a downloaded title cannot carry into a file name.
+fn file_name_safe(name: &str) -> String {
+    name.chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+        .collect()
+}
+
 fn japanese_title(title: &str) -> bool {
     // Kanji alone cannot distinguish Japanese from Chinese; flags handle ambiguous titles.
     title
@@ -286,6 +295,12 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_name_safe_drops_reserved_characters() {
+        assert_eq!(file_name_safe("a/b\\c:d*e?f\"g<h>i|j\u{7}k"), "abcdefghijk");
+        assert_eq!(file_name_safe("第1話 タイトル"), "第1話 タイトル");
+    }
 
     #[test]
     fn kana_marks_japanese_titles() {

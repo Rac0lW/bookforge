@@ -1,5 +1,5 @@
 use crate::{
-    Result, jm,
+    Result, file_name_safe, jm,
     picture::is_picture,
     progress::{progress, progress_end},
 };
@@ -172,12 +172,7 @@ fn directory_paths(directory: &Path) -> Result<Vec<PathBuf>> {
 fn url_title(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    let name: String = name
-        .chars()
-        .filter(|c| {
-            !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-        })
-        .collect();
+    let name = file_name_safe(name);
     if name.is_empty() || name == "." || name == ".." || name.contains('@') {
         "book".into()
     } else {

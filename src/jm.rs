@@ -1,4 +1,4 @@
-use crate::Result;
+use crate::{Result, file_name_safe};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -69,13 +69,7 @@ impl Request {
             .into());
         }
         let name = fs::read_to_string(root.join("title.txt"))?;
-        let name: String = name
-            .chars()
-            .filter(|c| {
-                !c.is_control()
-                    && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-            })
-            .collect();
+        let name = file_name_safe(&name);
         let title = name.trim().trim_matches('.');
         Ok(if title.is_empty() {
             format!("JM{}", self.id)
