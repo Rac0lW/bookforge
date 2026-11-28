@@ -1,0 +1,36 @@
+name: deslop-please
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  deslop-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rust-analyzer
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Pinned so a new lint release cannot break main without a commit here.
+      - name: Install deslop-please
+        run: cargo install deslop-please --version 0.1.6 --locked
+
+      - name: deslop-please
+        run: deslop-please
